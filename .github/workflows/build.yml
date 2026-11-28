@@ -71,6 +71,34 @@ jobs:
           unzip -q gradle.zip -d "$RUNNER_TEMP"
 
           echo "$RUNNER_TEMP/gradle-8.9/bin" >> "$GITHUB_PATH"
+          - name: Fix Gradle Properties Script
+  run: |
+  python3 - <<'PY'
+  import os
+  from pathlib import Path
+  
+      project = Path(os.environ["PROJECT_DIR"])
+    gradle_file = project / "app" / "build.gradle.kts"
+
+    content = gradle_file.read_text()
+
+    content = content.replace(
+        "java.util.Properties()",
+        "Properties()"
+    )
+
+    content = content.replace(
+        "use { load(it) }",
+        "use { this.load(it) }"
+    )
+
+    if "import java.util.Properties" not in content:
+        content = "import java.util.Properties\n\n" + content
+
+    gradle_file.write_text(content)
+
+    print("ChargeView Gradle script fixed successfully.")
+    PY
 
       - name: Build Debug APK
         run: |
