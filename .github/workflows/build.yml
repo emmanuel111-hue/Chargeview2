@@ -26,12 +26,6 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
-        with:
-          accept-android-sdk-licenses: false
-          packages: ''
-
-      - name: Accept Android SDK licences
-        run: yes | sdkmanager --licenses
 
       - name: Install Android SDK packages
         run: |
@@ -39,16 +33,32 @@ jobs:
           sdkmanager "platforms;android-35"
           sdkmanager "build-tools;35.0.0"
 
-      - name: Grant Gradle permission
-        run: chmod +x gradlew
-        working-directory: ChargeView
+      - name: Locate Android project
+        run: |
+          GRADLE_FILE=$(find . -type f -name gradlew \
+            -not -path '*/.gradle/*' | head -n 1)
+
+          if [ -z "$GRADLE_FILE" ]; then
+            echo "ERROR: gradlew not found!"
+            find . -maxdepth 3 -type f
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$GRADLE_FILE")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          chmod +x "$GRADLE_FILE"
+
+          echo "Project found in: $PROJECT_DIR"
 
       - name: Build Debug APK
-        run: ./gradlew assembleDebug --stacktrace
-        working-directory: ChargeView
+        run: |
+          cd "$PROJECT_DIR"
+          ./gradlew assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: ChargeView-debug-APK
-          path: ChargeView/app/build/outputs/apk/debug/app-debug.apk
+          path: '**/app/build/outputs/apk/debug/app-debug.apk'
+          if-no-files-found: error
