@@ -2,8 +2,7 @@ name: Build ChargeView APK
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -11,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    name: Build Android APK
+    name: Build ChargeView
     runs-on: ubuntu-latest
 
     steps:
@@ -27,38 +26,60 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Install Android SDK packages
+      - name: Accept Android SDK licences
+        run: yes | sdkmanager --licenses
+
+      - name: Install Android SDK
         run: |
           sdkmanager "platform-tools"
           sdkmanager "platforms;android-35"
           sdkmanager "build-tools;35.0.0"
 
-      - name: Locate Android project
+      - name: Extract ChargeView project
         run: |
-          GRADLE_FILE=$(find . -type f -name gradlew \
-            -not -path '*/.gradle/*' | head -n 1)
+          ZIP_FILE=$(find . -maxdepth 2 -type f \
+            -iname '*ChargeView*.zip' | head -n 1)
 
-          if [ -z "$GRADLE_FILE" ]; then
-            echo "ERROR: gradlew not found!"
-            find . -maxdepth 3 -type f
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ChargeView ZIP file not found!"
             exit 1
           fi
 
-          PROJECT_DIR=$(dirname "$GRADLE_FILE")
+          mkdir -p "$RUNNER_TEMP/chargeview"
+
+          unzip -q "$ZIP_FILE" -d "$RUNNER_TEMP/chargeview"
+
+          PROJECT_DIR=$(find "$RUNNER_TEMP/chargeview" \
+            -type f -name settings.gradle.kts \
+            -printf '%h\n' | head -n 1)
+
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "Android project not found!"
+            exit 1
+          fi
+
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-          chmod +x "$GRADLE_FILE"
+          echo "Project located: $PROJECT_DIR"
 
-          echo "Project found in: $PROJECT_DIR"
+      - name: Install Gradle 8.9
+        run: |
+          curl -L \
+            https://services.gradle.org/distributions/gradle-8.9-bin.zip \
+            -o gradle.zip
+
+          unzip -q gradle.zip -d "$RUNNER_TEMP"
+
+          echo "$RUNNER_TEMP/gradle-8.9/bin" >> "$GITHUB_PATH"
 
       - name: Build Debug APK
         run: |
-          cd "$PROJECT_DIR"
-          ./gradlew assembleDebug --stacktrace
+          gradle -p "$PROJECT_DIR" assembleDebug --stacktrace
 
-      - name: Upload APK
+      - name: Upload ChargeView APK
         uses: actions/upload-artifact@v4
         with:
-          name: ChargeView-debug-APK
-          path: '**/app/build/outputs/apk/debug/app-debug.apk'
+          name: ChargeView-APK
+          path: ${{ runner.temp }}/chargeview/**/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          
